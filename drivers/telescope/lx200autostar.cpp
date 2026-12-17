@@ -20,8 +20,11 @@
 
 #include "lx200autostar.h"
 
+#include "indicom.h"
 #include "lx200driver.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #define FIRMWARE_TAB "Firmware data"
@@ -32,6 +35,7 @@
 
 LX200Autostar::LX200Autostar() : LX200Generic()
 {
+    setVersion(2, 3); // don't forget to update drivers.xml
     MaxReticleFlashRate = 9;
 }
 
@@ -213,4 +217,61 @@ void LX200Autostar::getBasicData()
 
         IDSetText(&VersionTP, nullptr);
     }
+}
+
+/**************************************************************************************
+** An Autostar that has not been aligned answers :CM# but ignores the sync and goes on
+** reporting its old position (RA 0, DEC 0 after power-up). Read the position back and
+** report the sync as failed unless the mount now reports the target.
+***************************************************************************************/
+bool LX200Autostar::Sync(double ra, double dec)
+{
+    if (isSimulation())
+        return LX200Generic::Sync(ra, dec);
+
+    char syncString[256] = {0};
+    if (setObjectRA(PortFD, ra) < 0 || setObjectDEC(PortFD, dec) < 0)
+    {
+        LOG_ERROR("Error setting RA/DEC. Unable to Sync.");
+        return false;
+    }
+
+    if (::Sync(PortFD, syncString) < 0)
+    {
+        LOG_ERROR("Synchronization failed.");
+        return false;
+    }
+
+    double mountRA = 0, mountDEC = 0;
+    if (getLX200RA(PortFD, &mountRA) < 0 || getLX200DEC(PortFD, &mountDEC) < 0)
+    {
+        LOG_ERROR("Synchronization failed: unable to read the position after the sync.");
+        return false;
+    }
+
+    currentRA  = mountRA;
+    currentDEC = mountDEC;
+
+    // Angular distance between the target and the position the mount now reports, in arcseconds.
+    const double ra1 = ra * 15.0 * M_PI / 180.0, dec1 = dec * M_PI / 180.0;
+    const double ra2 = mountRA * 15.0 * M_PI / 180.0, dec2 = mountDEC * M_PI / 180.0;
+    const double h = std::pow(std::sin((dec2 - dec1) / 2), 2) +
+                     std::cos(dec1) * std::cos(dec2) * std::pow(std::sin((ra2 - ra1) / 2), 2);
+    const double offset = 2 * std::asin(std::sqrt(std::min(1.0, h))) * 180.0 / M_PI * 3600.0;
+
+    if (offset > SYNC_TOLERANCE_ARCSEC)
+    {
+        char raString[32] = {0}, decString[32] = {0};
+        fs_sexa(raString, mountRA, 2, 3600);
+        fs_sexa(decString, mountDEC, 3, 3600);
+        LOGF_ERROR("Synchronization failed: the mount ignored it and still reports RA %s DEC %s. "
+                   "An Autostar ignores syncs until it has been aligned on the handset.", raString, decString);
+        EqNP[AXIS_RA].setValue(mountRA);
+        EqNP[AXIS_DE].setValue(mountDEC);
+        return false;
+    }
+
+    LOG_INFO("Synchronization successful.");
+    NewRaDec(currentRA, currentDEC);
+    return true;
 }

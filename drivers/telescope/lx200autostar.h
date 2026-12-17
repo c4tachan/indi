@@ -38,6 +38,11 @@ class LX200Autostar : public LX200Generic
         virtual bool updateProperties() override;
 
         virtual bool SetFocuserSpeed(int speed) override;
+        virtual bool Sync(double ra, double dec) override;
+
+        // A sync counts as taken when the mount then reports the target within this distance. The Autostar's
+        // low precision RA has a resolution of 0.1 minutes (90 arcseconds at the equator).
+        static constexpr double SYNC_TOLERANCE_ARCSEC {120.0};
 
         ITextVectorProperty VersionTP;
         IText VersionT[5] {};
