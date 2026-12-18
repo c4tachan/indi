@@ -22,6 +22,8 @@
 
 #include "lx200driver.h"
 
+#include <libnova/angular_separation.h>
+
 #include <cstring>
 
 #define FIRMWARE_TAB "Firmware data"
@@ -32,6 +34,8 @@
 
 LX200Autostar::LX200Autostar() : LX200Generic()
 {
+    setVersion(2, 3);
+
     MaxReticleFlashRate = 9;
 }
 
@@ -191,6 +195,57 @@ bool LX200Autostar::updateProperties()
 bool LX200Autostar::SetFocuserSpeed(int speed)
 {
     return (setGPSFocuserSpeed(PortFD, speed) == 0);
+}
+
+bool LX200Autostar::Sync(double ra, double dec)
+{
+    if (isSimulation() || !verifySync)
+        return LX200Generic::Sync(ra, dec);
+
+    char syncString[256] = {0};
+
+    if (setObjectRA(PortFD, ra) < 0 || setObjectDEC(PortFD, dec) < 0)
+    {
+        LOG_ERROR("Error setting RA/DEC. Unable to Sync.");
+        return false;
+    }
+
+    if (::Sync(PortFD, syncString) < 0)
+    {
+        LOG_ERROR("Synchronization failed.");
+        return false;
+    }
+
+    // An Autostar that is not aligned answers :CM# as usual but keeps its position (#2578), so the reply says nothing
+    // about the result. Read the position back and accept the sync only if the mount now reports the target.
+    double readRA = 0, readDEC = 0;
+    if (getLX200RA(PortFD, &readRA) < 0 || getLX200DEC(PortFD, &readDEC) < 0)
+    {
+        LOG_ERROR("Synchronization failed: unable to read the position back from the mount.");
+        return false;
+    }
+
+    currentRA  = readRA;
+    currentDEC = readDEC;
+    NewRaDec(currentRA, currentDEC);
+
+    ln_equ_posn target {ra * 15.0, dec};
+    ln_equ_posn reported {readRA * 15.0, readDEC};
+    if (ln_get_angular_separation(&target, &reported) > SYNC_TOLERANCE)
+    {
+        char targetRA[16], targetDEC[16], reportedRA[16], reportedDEC[16];
+        fs_sexa(targetRA, ra, 2, 3600);
+        fs_sexa(targetDEC, dec, 2, 3600);
+        fs_sexa(reportedRA, readRA, 2, 3600);
+        fs_sexa(reportedDEC, readDEC, 2, 3600);
+        LOGF_ERROR("Synchronization failed: the mount reports RA %s DEC %s instead of RA %s DEC %s. "
+                   "An Autostar ignores a sync until it is aligned; align it on the handset first.",
+                   reportedRA, reportedDEC, targetRA, targetDEC);
+        return false;
+    }
+
+    LOG_INFO("Synchronization successful.");
+    return true;
 }
 
 void LX200Autostar::getBasicData()

@@ -141,6 +141,22 @@ TARGET_LINK_LIBRARIES(test_lx200_coordinates
 )
 ADD_TEST(test_lx200_coordinates test_lx200_coordinates)
 
+# The Autostar driver lives in indi_lx200generic as well.
+ADD_EXECUTABLE(test_lx200_autostar
+    ${LX200GENERIC_SOURCES}
+    test_lx200_autostar.cpp
+)
+IF(NOT CMAKE_SYSTEM_NAME MATCHES "OpenBSD|FreeBSD|Darwin")
+    TARGET_COMPILE_DEFINITIONS(test_lx200_autostar PRIVATE -D_XOPEN_SOURCE=600 -D_POSIX_C_SOURCE=200809L)
+ENDIF()
+TARGET_LINK_LIBRARIES(test_lx200_autostar
+    indidriver
+    util
+    ${GTEST_BOTH_LIBRARIES}
+    ${CMAKE_THREAD_LIBS_INIT}
+)
+ADD_TEST(test_lx200_autostar test_lx200_autostar)
+
 # Mount drivers outside indi_lx200generic
 SET(MOUNT_COORDINATES_SOURCES
     rainbow.cpp lx200driver.cpp crux_mount.cpp)

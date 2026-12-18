@@ -29,6 +29,10 @@
 
 LX200GPS::LX200GPS() : LX200Autostar()
 {
+    // LX200Autostar sets its own version and verifies syncs; neither applies to the LX200 GPS family yet.
+    setVersion(2, 2);
+    verifySync = false;
+
     MaxReticleFlashRate = 9;
     SetTelescopeCapability(GetTelescopeCapability() | TELESCOPE_CAN_CONTROL_TRACK, 4);
 }

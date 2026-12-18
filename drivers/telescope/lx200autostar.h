@@ -39,6 +39,16 @@ class LX200Autostar : public LX200Generic
 
         virtual bool SetFocuserSpeed(int speed) override;
 
+        // Reads the position back after :CM#: an unaligned Autostar answers :CM# but does not sync.
+        virtual bool Sync(double ra, double dec) override;
+
+        // Largest distance in degrees between the sync target and the position read back after a sync. The low
+        // precision format reads RA in tenths of a minute (1.5 arcmin at the equator) and DEC in arcminutes.
+        static constexpr double SYNC_TOLERANCE = 0.1;
+
+        // Read the position back after a sync. Derived drivers whose mounts were not tested with it switch it off.
+        bool verifySync {true};
+
         ITextVectorProperty VersionTP;
         IText VersionT[5] {};
 
